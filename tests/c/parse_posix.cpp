@@ -41,6 +41,24 @@ PARSE_TEST_STD(numeric_abbr_sec_06, "<4:56:02>+0:19:32",   "4:56:02",   -1172)
 PARSE_TEST_STD(numeric_abbr_sec_07, "<-4:56:02>00:19:32",  "-4:56:02",  -1172)
 PARSE_TEST_STD(numeric_abbr_sec_08, "<-4:56:02>0:19:32",   "-4:56:02",  -1172)
 
+TEST(posix, std_offset_number_overflow)
+{
+	timelib_posix_str *s = timelib_parse_posix_str("ABC999999999999999999999");
+	CHECK(s == NULL);
+}
+
+TEST(posix, std_offset_hours_overflow)
+{
+	timelib_posix_str *s = timelib_parse_posix_str("ABC2147483647");
+	CHECK(s == NULL);
+}
+
+TEST(posix, std_offset_minutes_overflow)
+{
+	timelib_posix_str *s = timelib_parse_posix_str("ABC0:2147483647");
+	CHECK(s == NULL);
+}
+
 PARSE_TEST_STD(str_abbr_hour_1, "UT0",      "UT",         0)
 PARSE_TEST_STD(str_abbr_hour_2, "EST5",     "EST",   -18000)
 PARSE_TEST_STD(str_abbr_hour_3, "ADSET-11", "ADSET", +39600)
