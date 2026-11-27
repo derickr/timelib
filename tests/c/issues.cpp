@@ -1072,3 +1072,46 @@ TEST(issues, sanitizer_issue)
 	timelib_time_dtor(t_cur);
 	timelib_tzinfo_dtor(tzi);
 }
+
+static timelib_sll update_ts(timelib_sll y, timelib_sll m, timelib_sll d, timelib_sll h, timelib_sll i, timelib_sll s)
+{
+	timelib_time *t = timelib_time_ctor();
+	timelib_sll   sse;
+
+	t->y = y; t->m = m; t->d = d; t->h = h; t->i = i; t->s = s;
+	timelib_update_ts(t, NULL);
+	sse = t->sse;
+	timelib_time_dtor(t);
+
+	return sse;
+}
+
+TEST(issues, update_ts_max)
+{
+	CHECK(INT64_MAX == update_ts(292277026596, 12, 4, 15, 30, 7));
+}
+
+TEST(issues, update_ts_min)
+{
+	CHECK(INT64_MIN == update_ts(-292277022657, 1, 27, 8, 29, 52));
+}
+
+TEST(issues, update_ts_overflow_product)
+{
+	CHECK(INT64_MAX == update_ts(1000000000000, 1, 1, 0, 0, 0));
+}
+
+TEST(issues, update_ts_overflow_sum)
+{
+	CHECK(INT64_MAX == update_ts(292277026596, 12, 4, 15, 30, 8));
+}
+
+TEST(issues, update_ts_overflow_sum_negative)
+{
+	CHECK(INT64_MIN == update_ts(-292277022657, 1, 27, 8, 29, 51));
+}
+
+TEST(issues, update_ts_overflow_epoch_days)
+{
+	CHECK(INT64_MAX == update_ts(30000000000000000, 1, 1, 0, 0, 0));
+}

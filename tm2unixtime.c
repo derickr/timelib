@@ -439,24 +439,52 @@ timelib_sll timelib_epoch_days_from_time(timelib_time *time)
 	return era * DAYS_PER_ERA + day_of_era - HINNANT_EPOCH_SHIFT;
 }
 
+// Every year has at least DAYS_PER_YEAR days, so years further from 1970 than this cannot fit
+#define MAX_YEARS_FROM_EPOCH (INT64_MAX / (DAYS_PER_YEAR * SECS_PER_DAY) + 1)
+
+/* Whether the local date and time fit in time->sse; exact for normalised h, i and s */
+static bool local_time_fits_in_sse(timelib_time *time)
+{
+	timelib_sll days, hms;
+
+	// Checked first, as the day count itself overflows for such years
+	if (time->y > 1970 + MAX_YEARS_FROM_EPOCH || time->y < 1970 - MAX_YEARS_FROM_EPOCH) {
+		return false;
+	}
+
+	days = timelib_epoch_days_from_time(time);
+	hms = timelib_hms_to_seconds(time->h, time->i, time->s);
+
+	if (days >= 0) {
+		return days < INT64_MAX / SECS_PER_DAY || (days == INT64_MAX / SECS_PER_DAY && hms <= INT64_MAX % SECS_PER_DAY);
+	}
+	// INT64_MIN / SECS_PER_DAY rounds towards zero, so only part of the day before it fits
+	return days >= INT64_MIN / SECS_PER_DAY || (days == INT64_MIN / SECS_PER_DAY - 1 && hms >= INT64_MIN % SECS_PER_DAY + SECS_PER_DAY);
+}
+
 void timelib_update_ts(timelib_time* time, timelib_tzinfo* tzi)
 {
 	do_adjust_special_early(time);
 	do_adjust_relative(time);
 	do_adjust_special(time);
 
-	/* You might be wondering, why this code does this in two steps. This is because
-	 * timelib_epoch_days_from_time(time) * SECS_PER_DAY with the lowest limit of
-	 * timelib_epoch_days_from_time() is less than the range of an int64_t. This then overflows. In
-	 * order to be able to still allow for any time in that day that only halfly fits in the int64_t
-	 * range, we add the time element first, which is always positive, and then twice half the value
-	 * of the earliest day as expressed as unix timestamp. */
-	time->sse = timelib_hms_to_seconds(time->h, time->i, time->s);
-	time->sse += timelib_epoch_days_from_time(time) * (SECS_PER_DAY / 2);
-	time->sse += timelib_epoch_days_from_time(time) * (SECS_PER_DAY / 2);
+	if (local_time_fits_in_sse(time)) {
+		/* You might be wondering, why this code does this in two steps. This is because
+		 * timelib_epoch_days_from_time(time) * SECS_PER_DAY with the lowest limit of
+		 * timelib_epoch_days_from_time() is less than the range of an int64_t. This then overflows. In
+		 * order to be able to still allow for any time in that day that only halfly fits in the int64_t
+		 * range, we add the time element first, which is always positive, and then twice half the value
+		 * of the earliest day as expressed as unix timestamp. */
+		time->sse = timelib_hms_to_seconds(time->h, time->i, time->s);
+		time->sse += timelib_epoch_days_from_time(time) * (SECS_PER_DAY / 2);
+		time->sse += timelib_epoch_days_from_time(time) * (SECS_PER_DAY / 2);
 
-	// This modifies time->sse, if needed
-	do_adjust_timezone(time, tzi);
+		// This modifies time->sse, if needed
+		do_adjust_timezone(time, tzi);
+	} else {
+		// Not adjusted for the time zone, as that could overflow again
+		time->sse = time->y > 1970 ? INT64_MAX : INT64_MIN;
+	}
 
 	time->sse_uptodate = 1;
 	time->have_relative = time->relative.have_weekday_relative = time->relative.have_special_relative = time->relative.first_last_day_of = 0;
