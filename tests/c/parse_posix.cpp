@@ -834,3 +834,54 @@ TEST(posix, integration_02)
 	timelib_tzinfo_dtor(tzi);
 	timelib_zoneinfo_dtor(test_directory);
 }
+
+TEST(posix, integration_03)
+{
+	int                  error_code;
+	timelib_tzinfo      *tzi;
+	timelib_time_offset *to;
+	const timelib_tzdb_index_entry index[1] = {
+		{ (char*) "New_York_No_Footer_Types", 0 }
+	};
+	/* Only has an LMT type, so the EST and EDT types of the POSIX string both
+	 * need to be added */
+	const unsigned char data[] = {
+		/* v1 header: timecnt=1, typecnt=1, charcnt=4 */
+		'T', 'Z', 'i', 'f', '2', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 4,
+		/* v1 data: one transition to type 0 (LMT, -4:56:02) */
+		0x80, 0, 0, 0, 0,
+		0xff, 0xff, 0xba, 0x9e, 0, 0, 'L', 'M', 'T', 0,
+		/* v2 header: timecnt=1, typecnt=1, charcnt=4 */
+		'T', 'Z', 'i', 'f', '2', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 4,
+		/* v2 data: transition at 1883-11-18 17:00:00 UTC to type 0 (LMT) */
+		0xff, 0xff, 0xff, 0xff, 0x5e, 0x03, 0xf0, 0x90, 0,
+		0xff, 0xff, 0xba, 0x9e, 0, 0, 'L', 'M', 'T', 0,
+		/* footer */
+		'\n', 'E', 'S', 'T', '5', 'E', 'D', 'T', ',', 'M', '3', '.', '2', '.', '0',
+		',', 'M', '1', '1', '.', '1', '.', '0', '\n'
+	};
+	const timelib_tzdb test_tzdb = { "1", 1, index, data };
+
+	tzi = timelib_parse_tzfile((char*) "New_York_No_Footer_Types", &test_tzdb, &error_code);
+
+	LONGS_EQUAL(TIMELIB_ERROR_NO_ERROR, error_code);
+	CHECK(tzi != NULL);
+
+	/* 2024-01-15 12:00:00 UTC */
+	to = timelib_get_time_zone_info(1705320000, tzi);
+	LONGS_EQUAL(-18000, to->offset);
+	LONGS_EQUAL(0, to->is_dst);
+	STRCMP_EQUAL("EST", to->abbr);
+	timelib_time_offset_dtor(to);
+
+	/* 2024-07-15 12:00:00 UTC */
+	to = timelib_get_time_zone_info(1721044800, tzi);
+	LONGS_EQUAL(-14400, to->offset);
+	LONGS_EQUAL(1, to->is_dst);
+	STRCMP_EQUAL("EDT", to->abbr);
+	timelib_time_offset_dtor(to);
+
+	timelib_tzinfo_dtor(tzi);
+}
